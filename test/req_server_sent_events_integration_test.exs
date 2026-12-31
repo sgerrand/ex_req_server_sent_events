@@ -5,13 +5,11 @@ defmodule ReqServerSentEventsIntegrationTest do
 
   alias ReqServerSentEvents.Frame
 
-  setup do
-    bypass = Bypass.open()
-    %{bypass: bypass, url: "http://localhost:#{bypass.port}/events"}
-  end
+  setup {Req.Test, :verify_on_exit!}
 
-  defp stream_chunks(bypass, chunks) do
-    Bypass.expect_once(bypass, "GET", "/events", fn conn ->
+  # Req.Test passes each chunk to the `into:` handler exactly as it is sent here.
+  defp stream_chunks(chunks) do
+    Req.Test.expect(__MODULE__, fn conn ->
       conn =
         conn
         |> Plug.Conn.put_resp_header("content-type", "text/event-stream")
@@ -38,12 +36,12 @@ defmodule ReqServerSentEventsIntegrationTest do
   # into: fun
   # ---------------------------------------------------------------------------
 
-  describe "into: fun over HTTP" do
-    test "receives decoded frames from two chunks", %{bypass: bypass, url: url} do
-      stream_chunks(bypass, ["data: hello\n\n", "event: ping\ndata: world\n\n"])
+  describe "into: fun through Req" do
+    test "receives decoded frames from two chunks" do
+      stream_chunks(["data: hello\n\n", "event: ping\ndata: world\n\n"])
 
       {:ok, resp} =
-        Req.new(url: url, into: collecting_fun())
+        Req.new(plug: {Req.Test, __MODULE__}, into: collecting_fun())
         |> ReqServerSentEvents.attach()
         |> Req.get()
 
@@ -53,30 +51,30 @@ defmodule ReqServerSentEventsIntegrationTest do
              ]
     end
 
-    test "frame split across HTTP chunks assembled correctly", %{bypass: bypass, url: url} do
-      stream_chunks(bypass, ["data: hel", "lo\n\n"])
+    test "frame split across HTTP chunks assembled correctly" do
+      stream_chunks(["data: hel", "lo\n\n"])
 
       {:ok, resp} =
-        Req.new(url: url, into: collecting_fun())
+        Req.new(plug: {Req.Test, __MODULE__}, into: collecting_fun())
         |> ReqServerSentEvents.attach()
         |> Req.get()
 
       assert resp.private[:frames] == [%Frame{data: "hello"}]
     end
 
-    test "CRLF line endings decoded correctly", %{bypass: bypass, url: url} do
-      stream_chunks(bypass, ["event: update\r\ndata: payload\r\n\r\n"])
+    test "CRLF line endings decoded correctly" do
+      stream_chunks(["event: update\r\ndata: payload\r\n\r\n"])
 
       {:ok, resp} =
-        Req.new(url: url, into: collecting_fun())
+        Req.new(plug: {Req.Test, __MODULE__}, into: collecting_fun())
         |> ReqServerSentEvents.attach()
         |> Req.get()
 
       assert resp.private[:frames] == [%Frame{event: "update", data: "payload"}]
     end
 
-    test "returning :halt stops processing remaining frames", %{bypass: bypass, url: url} do
-      stream_chunks(bypass, ["data: one\n\ndata: two\n\ndata: three\n\n"])
+    test "returning :halt stops processing remaining frames" do
+      stream_chunks(["data: one\n\ndata: two\n\ndata: three\n\n"])
 
       halt_after_first = fn {:sse_event, frame}, {req, resp} ->
         frames = resp.private[:frames] || []
@@ -85,7 +83,7 @@ defmodule ReqServerSentEventsIntegrationTest do
       end
 
       {:ok, resp} =
-        Req.new(url: url, into: halt_after_first)
+        Req.new(plug: {Req.Test, __MODULE__}, into: halt_after_first)
         |> ReqServerSentEvents.attach()
         |> Req.get()
 
@@ -97,13 +95,12 @@ defmodule ReqServerSentEventsIntegrationTest do
   # into: :self
   # ---------------------------------------------------------------------------
 
-  describe "into: :self over HTTP" do
-    test "frames arrive as messages and :sse_done is sent after stream closes",
-         %{bypass: bypass, url: url} do
-      stream_chunks(bypass, ["data: hello\n\n", "data: world\n\n"])
+  describe "into: :self through Req" do
+    test "frames arrive as messages and :sse_done is sent after stream closes" do
+      stream_chunks(["data: hello\n\n", "data: world\n\n"])
 
       req =
-        Req.new(url: url, into: :self)
+        Req.new(plug: {Req.Test, __MODULE__}, into: :self)
         |> ReqServerSentEvents.attach()
 
       sse_ref = ReqServerSentEvents.ref(req)
@@ -114,12 +111,11 @@ defmodule ReqServerSentEventsIntegrationTest do
       assert_received {^sse_ref, :sse_done}
     end
 
-    test "ref/1 on the response returns the same ref as on the request",
-         %{bypass: bypass, url: url} do
-      stream_chunks(bypass, ["data: x\n\n"])
+    test "ref/1 on the response returns the same ref as on the request" do
+      stream_chunks(["data: x\n\n"])
 
       req =
-        Req.new(url: url, into: :self)
+        Req.new(plug: {Req.Test, __MODULE__}, into: :self)
         |> ReqServerSentEvents.attach()
 
       sse_ref = ReqServerSentEvents.ref(req)
@@ -127,16 +123,15 @@ defmodule ReqServerSentEventsIntegrationTest do
       assert ReqServerSentEvents.ref(resp) == sse_ref
     end
 
-    test "ref/1 on the response works for empty-body responses",
-         %{bypass: bypass, url: url} do
-      Bypass.expect_once(bypass, "GET", "/events", fn conn ->
+    test "ref/1 on the response works for empty-body responses" do
+      Req.Test.expect(__MODULE__, fn conn ->
         conn
         |> Plug.Conn.put_resp_header("content-type", "text/event-stream")
         |> Plug.Conn.send_resp(204, "")
       end)
 
       req =
-        Req.new(url: url, into: :self)
+        Req.new(plug: {Req.Test, __MODULE__}, into: :self)
         |> ReqServerSentEvents.attach()
 
       sse_ref = ReqServerSentEvents.ref(req)
@@ -150,34 +145,34 @@ defmodule ReqServerSentEventsIntegrationTest do
   # into: collectable
   # ---------------------------------------------------------------------------
 
-  describe "into: collectable over HTTP" do
-    test "frames collected into a list in order", %{bypass: bypass, url: url} do
-      stream_chunks(bypass, ["data: one\n\n", "data: two\n\n"])
+  describe "into: collectable through Req" do
+    test "frames collected into a list in order" do
+      stream_chunks(["data: one\n\n", "data: two\n\n"])
 
       {:ok, resp} =
-        Req.new(url: url, into: [])
+        Req.new(plug: {Req.Test, __MODULE__}, into: [])
         |> ReqServerSentEvents.attach()
         |> Req.get()
 
       assert resp.body == [%Frame{data: "one"}, %Frame{data: "two"}]
     end
 
-    test "partial frame at end of stream discarded", %{bypass: bypass, url: url} do
-      stream_chunks(bypass, ["data: complete\n\n", "data: incomplete"])
+    test "partial frame at end of stream discarded" do
+      stream_chunks(["data: complete\n\n", "data: incomplete"])
 
       {:ok, resp} =
-        Req.new(url: url, into: [])
+        Req.new(plug: {Req.Test, __MODULE__}, into: [])
         |> ReqServerSentEvents.attach()
         |> Req.get()
 
       assert resp.body == [%Frame{data: "complete"}]
     end
 
-    test "empty stream produces empty collection", %{bypass: bypass, url: url} do
-      stream_chunks(bypass, [])
+    test "empty stream produces empty collection" do
+      stream_chunks([])
 
       {:ok, resp} =
-        Req.new(url: url, into: [])
+        Req.new(plug: {Req.Test, __MODULE__}, into: [])
         |> ReqServerSentEvents.attach()
         |> Req.get()
 

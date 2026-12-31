@@ -210,7 +210,7 @@ mix deps.get
 # Run tests
 mix test
 
-# Run unit tests only (skips Bypass integration tests for a faster loop)
+# Run unit tests only (skips the integration tests)
 mix test --exclude integration
 
 # Run tests with coverage
@@ -226,5 +226,5 @@ mix format --check-formatted
 Tests do not require a running server. The plugin's streaming logic is exercised
 by calling the rewritten `into:` handlers directly with synthetic byte chunks.
 The integration tests in `test/req_server_sent_events_integration_test.exs` use
-[Bypass](https://github.com/PSPDFKit-Labs/bypass) to spin up a local HTTP server.
-They can be excluded with `mix test --exclude integration` for a faster feedback loop.
+[`Req.Test`](https://hexdocs.pm/req/Req.Test.html) to run the full Req pipeline.
+They can be excluded with `mix test --exclude integration`.

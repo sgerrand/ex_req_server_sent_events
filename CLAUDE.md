@@ -11,7 +11,7 @@ mix test              # full suite
 mix test --exclude integration          # unit tests only (faster local loop)
 mix test test/req_server_sent_events/frame_test.exs          # frame parser unit tests only
 mix test test/req_server_sent_events_test.exs                # plugin unit tests only
-mix test test/req_server_sent_events_integration_test.exs    # Bypass integration tests only
+mix test test/req_server_sent_events_integration_test.exs    # integration tests only
 mix test --cover
 mix format --check-formatted
 ```
@@ -44,4 +44,4 @@ The plugin is three layers:
 
 `test/req_server_sent_events/frame_test.exs` — unit tests for the pure `Frame` parser in isolation.
 
-`test/req_server_sent_events_integration_test.exs` — integration tests tagged `@moduletag :integration`. Use [Bypass](https://github.com/PSPDFKit-Labs/bypass) to spin up a local HTTP server and exercise the full Req pipeline. Run with `mix test --exclude integration` to skip them for a faster feedback loop.
+`test/req_server_sent_events_integration_test.exs` — integration tests tagged `@moduletag :integration`. Use `Req.Test` to run the full Req pipeline without a server. It passes each chunk to the `into:` handler exactly as the test sends it. Run with `mix test --exclude integration` to skip them for a faster feedback loop.
