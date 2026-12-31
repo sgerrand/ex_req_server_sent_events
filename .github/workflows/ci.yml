@@ -12,7 +12,7 @@ permissions:
 jobs:
   required:
     name: Required
-    needs: [coverage, dialyzer, docs, lint-markdown, test]
+    needs: [coverage, dialyzer, docs, lint, lint-markdown, test]
     # Run even when a needed job fails. A skipped job counts as passing for
     # required status checks, so this job must fail instead of being skipped.
     if: always()
@@ -145,6 +145,48 @@ jobs:
     - name: Generate documentation
       run: mix docs --warnings-as-errors
 
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+
+    env:
+      MIX_ENV: test
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up Elixir
+      id: setup-beam
+      uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+      with:
+        version-file: '.tool-versions'
+        version-type: 'strict'
+    - name: Cache dependencies
+      id: cache-deps
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          _build
+          deps
+        key: ${{ runner.os }}-lint-${{ steps.setup-beam.outputs.otp-version }}-${{ steps.setup-beam.outputs.elixir-version }}-${{ hashFiles('**/mix.lock') }}
+        restore-keys: ${{ runner.os }}-lint-${{ steps.setup-beam.outputs.otp-version }}-${{ steps.setup-beam.outputs.elixir-version }}-
+    # Check before anything else fetches dependencies. A plain `mix deps.get`
+    # can rewrite an outdated mix.lock, and the check would then pass.
+    - name: Fetch dependencies and check that mix.lock is up to date
+      run: mix deps.get --check-locked
+    - name: Compile dependencies
+      if: steps.cache-deps.outputs.cache-hit != 'true'
+      run: mix deps.compile
+    - name: Check that files are formatted
+      run: mix format --check-formatted
+    - name: Check for unused dependencies
+      run: mix deps.unlock --check-unused
+    - name: Check for retired packages and security advisories
+      run: mix hex.audit
+    - name: Run static code analysis
+      run: mix credo --strict
+
   lint-markdown:
     name: Markdown lint
     runs-on: ubuntu-latest
@@ -163,19 +205,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        otp: ['26', '27', '28', '29']
-        elixir: ['1.17', '1.18', '1.19', '1.20']
-        exclude:
-          - { elixir: '1.17', otp: '28' }
-          - { elixir: '1.17', otp: '29' }
-          - { elixir: '1.18', otp: '28' }
-          - { elixir: '1.18', otp: '29' }
-          - { elixir: '1.19', otp: '29' }
-          - { elixir: '1.20', otp: '26' }
         include:
-          - elixir: '1.20'
-            otp: '29'
-            lint: true
+          - { elixir: '1.17', otp: '26' }
+          - { elixir: '1.17', otp: '27' }
+          - { elixir: '1.18', otp: '26' }
+          - { elixir: '1.18', otp: '27' }
+          - { elixir: '1.18', otp: '28' }
+          - { elixir: '1.19', otp: '26' }
+          - { elixir: '1.19', otp: '27' }
+          - { elixir: '1.19', otp: '28' }
+          - { elixir: '1.20', otp: '27' }
+          - { elixir: '1.20', otp: '28' }
+          - { elixir: '1.20', otp: '29' }
 
     env:
       MIX_ENV: test
@@ -203,22 +244,7 @@ jobs:
       run: |
         # shellcheck disable=SC1010
         mix do deps.get + deps.compile
-    - name: Check that mix.lock is up to date
-      run: mix deps.get --check-locked
-      if: ${{ matrix.lint }}
-    - name: Check that files are formatted
-      run: mix format --check-formatted
-      if: ${{ matrix.lint }}
-    - name: Check for unused dependencies
-      run: mix deps.unlock --check-unused
-      if: ${{ matrix.lint }}
-    - name: Check for retired packages and security advisories
-      run: mix hex.audit
-      if: ${{ matrix.lint }}
     - name: Compile code
       run: mix compile --warnings-as-errors
-    - name: Run static code analysis
-      run: mix credo --strict
-      if: ${{ matrix.lint }}
     - name: Run tests
       run: mix test --warnings-as-errors
