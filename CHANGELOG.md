@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.2.6](https://github.com/sgerrand/ex_req_server_sent_events/compare/v0.2.5...v0.2.6) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** clear security advisories and audit packages in CI ([#45](https://github.com/sgerrand/ex_req_server_sent_events/issues/45)) ([848eb8a](https://github.com/sgerrand/ex_req_server_sent_events/commit/848eb8a1e5a8d4f45578a95d24404143102b9121))
+
 ## [0.2.5](https://github.com/sgerrand/ex_req_server_sent_events/compare/v0.2.4...v0.2.5) (2026-10-26)
 
 
