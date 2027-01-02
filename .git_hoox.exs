@@ -2,10 +2,11 @@
   parallel: true,
   hooks: [
     pre_commit: [
-      {GitHoox.Hooks.Shell, run: "arbitre {files}", files: ~w(.github/workflows/*.yml)},
+      {GitHoox.Hooks.Shell,
+       run: "arbitre {files}", files: ~w(.github/workflows/*.yml .github/workflows/*.yaml)},
       {GitHoox.Hooks.Shell,
        run: "check-jsonschema --builtin-schema vendor.github-workflows {files}",
-       files: ~w(.github/workflows/*.yml)},
+       files: ~w(.github/workflows/*.yml .github/workflows/*.yaml)},
       {GitHoox.Hooks.Shell,
        run: "check-jsonschema --builtin-schema vendor.dependabot {files}",
        files: ~w(.github/dependabot.yml .github/dependabot.yaml)},
